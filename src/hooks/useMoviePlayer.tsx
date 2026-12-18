@@ -41,6 +41,22 @@ export function useMoviePlayer(objectUrl: string | null) {
     return () => playbackSync.setVideo(null);
   }, [objectUrl]);
 
+  // Auto-advance to the next episode when the video ends (playlist mode).
+  useEffect(() => {
+    const v = videoRef.current;
+    if (!v) return;
+    const onEnded = () => {
+      const { playlist, currentIndex, advanceToEpisode } = usePlayerStore.getState();
+      const nextIndex = currentIndex + 1;
+      if (nextIndex < playlist.length) {
+        advanceToEpisode(nextIndex);
+        emitSafe("ADVANCE_EPISODE", { episodeIndex: nextIndex });
+      }
+    };
+    v.addEventListener("ended", onEnded);
+    return () => v.removeEventListener("ended", onEnded);
+  }, [objectUrl]);
+
   // Element event bindings → reactive local state.
   useEffect(() => {
     const v = videoRef.current;

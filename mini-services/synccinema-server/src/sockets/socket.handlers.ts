@@ -14,6 +14,7 @@ import {
   sweepExpiredRooms,
   touchExpiry,
   allRooms,
+  setEpisodeIndex,
 } from "../services/room.service";
 import {
   computeSyncState,
@@ -85,6 +86,11 @@ export function registerSocketHandlers(io: IO) {
         return;
       }
       const { room, reconnected } = result;
+
+      // Store playlist size from join payload (playlist mode).
+      if (typeof parsed.data.playlistSize === "number" && parsed.data.playlistSize > 1) {
+        room.playlistSize = parsed.data.playlistSize;
+      }
 
       joinedRoomCode = room.roomCode;
       joinedUserId = userId;
@@ -304,6 +310,23 @@ export function registerSocketHandlers(io: IO) {
           io.to(other.socketId).emit("STATE_UPDATE", { ...payload, userId: joinedUserId, serverTimeMs: Date.now() });
         }
       }
+    });
+
+    // ── Episode navigation (season/folder mode) ────────────────────────────
+
+    socket.on("ADVANCE_EPISODE", (payload) => {
+      const room = requireRoom(socket, joinedRoomCode, joinedUserId);
+      if (!room) return;
+      const index = typeof payload?.episodeIndex === "number" ? payload.episodeIndex : -1;
+      if (!setEpisodeIndex(room, index)) {
+        socket.emit("ROOM_ERROR", toRoomError("Episode index out of bounds", "INVALID_PAYLOAD"));
+        return;
+      }
+      countIn(room, payload);
+      broadcastToRoom(io, room, "EPISODE_CHANGED", {
+        episodeIndex: index,
+        byParticipantId: joinedUserId!,
+      });
     });
 
     // ── Chat ────────────────────────────────────────────────────────────────

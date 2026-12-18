@@ -26,6 +26,8 @@ export interface ServerRoom {
   /** ids of users who pressed play/seek most recently (for PLAY_AT broadcast origin) */
   bytesIn: number;
   bytesOut: number;
+  episodeIndex: number;
+  playlistSize: number;
 }
 
 export const MAX_PARTICIPANTS = 2;

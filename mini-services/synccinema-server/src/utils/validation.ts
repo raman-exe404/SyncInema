@@ -18,6 +18,7 @@ export const roomJoinSchema = z.object({
     .min(1, "Display name is required")
     .max(32, "Display name must be 32 characters or fewer"),
   movie: movieDescriptorSchema.nullable(),
+  playlistSize: z.number().int().min(1).max(500).optional(),
 });
 
 export const playbackPositionSchema = z.object({

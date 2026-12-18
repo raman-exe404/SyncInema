@@ -47,6 +47,7 @@ export interface RoomJoinPayload {
   userId: string;
   displayName: string;
   movie: MovieDescriptor | null;
+  playlistSize?: number;
 }
 
 export interface PlayRequestPayload {
@@ -176,6 +177,7 @@ export interface ServerToClientEvents {
   CHAT_HISTORY: (messages: ChatMessageRecord[]) => void;
   ROOM_EXPIRED: (payload: { reason: string }) => void;
   ROOM_ERROR: (payload: RoomErrorPayload) => void;
+  EPISODE_CHANGED: (payload: { episodeIndex: number; byParticipantId: string }) => void;
 }
 
 export interface ClientToServerEvents {
@@ -188,4 +190,5 @@ export interface ClientToServerEvents {
   SYNC_PING: (payload: SyncPingPayload) => void;
   STATE_REPORT: (payload: StateReportPayload) => void;
   CHAT_MESSAGE: (payload: ChatMessagePayload) => void;
+  ADVANCE_EPISODE: (payload: { episodeIndex: number }) => void;
 }

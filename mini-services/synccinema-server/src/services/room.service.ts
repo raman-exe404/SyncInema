@@ -32,6 +32,12 @@ export function computeCompatibility(room: ServerRoom): RoomSnapshot["compatibil
   const participants = [...room.participants.values()];
   if (participants.length < MAX_PARTICIPANTS) return "PENDING";
   if (participants.some((p) => !p.movie)) return "MISSING";
+  // If playlist mode: check all participants have the same playlist size.
+  if (room.playlistSize > 1) {
+    const counts = participants.map((p) => (p.movie as (typeof p.movie & { playlistSize?: number }) | null)?.playlistSize ?? 1);
+    const allMatch = counts.every((c) => c === room.playlistSize);
+    if (!allMatch) return "MISMATCH";
+  }
   // Hash check removed — users may have different encodes of the same movie.
   return "MATCH";
 }
@@ -109,6 +115,8 @@ export async function createRoom(
       timeline: null,
       bytesIn: 0,
       bytesOut: 0,
+      episodeIndex: 0,
+      playlistSize: 1,
     };
     rooms.set(roomCode, room);
     userIndex.set(hostUserId, roomCode);
@@ -247,4 +255,10 @@ export function setReady(userId: string, isReady: boolean): ServerRoom | null {
 
 export function maxParticipants(): number {
   return env.rooms.maxParticipants || MAX_PARTICIPANTS;
+}
+
+export function setEpisodeIndex(room: ServerRoom, index: number): boolean {
+  if (index < 0 || index >= room.playlistSize) return false;
+  room.episodeIndex = index;
+  return true;
 }

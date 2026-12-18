@@ -41,6 +41,7 @@ export interface SocketListeners {
   onUserLeft?: (payload: { userId: string; displayName: string }) => void;
   onRoomExpired?: (payload: { reason: string }) => void;
   onRoomError?: (payload: RoomErrorPayload) => void;
+  onEpisodeChanged?: (payload: { episodeIndex: number; byParticipantId: string }) => void;
 }
 
 let socket: Socket | null = null;
@@ -129,6 +130,9 @@ export function connect(next: SocketListeners): Socket {
   s.on("USER_LEFT", (p: { userId: string; displayName: string }) => listeners.onUserLeft?.(p));
   s.on("ROOM_EXPIRED", (p: { reason: string }) => listeners.onRoomExpired?.(p));
   s.on("ROOM_ERROR", (p: RoomErrorPayload) => listeners.onRoomError?.(p));
+  s.on("EPISODE_CHANGED", (p: { episodeIndex: number; byParticipantId: string }) =>
+    listeners.onEpisodeChanged?.(p)
+  );
 
   return s;
 }
@@ -156,7 +160,7 @@ export function joinRoom(payload: RoomJoinPayload): Promise<JoinAck> {
   });
 }
 
-export function emitSafe<K extends "LEAVE_ROOM" | "PLAY_REQUEST" | "PAUSE_REQUEST" | "SEEK_REQUEST" | "USER_READY" | "SYNC_PING" | "STATE_REPORT" | "CHAT_MESSAGE">(
+export function emitSafe<K extends "LEAVE_ROOM" | "PLAY_REQUEST" | "PAUSE_REQUEST" | "SEEK_REQUEST" | "USER_READY" | "SYNC_PING" | "STATE_REPORT" | "CHAT_MESSAGE" | "ADVANCE_EPISODE">(
   event: K,
   payload: unknown
 ) {

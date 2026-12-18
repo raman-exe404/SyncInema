@@ -7,7 +7,7 @@
 
 import { useEffect, useMemo, useState } from "react";
 import { motion } from "framer-motion";
-import { Copy, LogOut, TriangleAlert, WifiOff } from "lucide-react";
+import { ChevronDown, ChevronUp, Copy, LogOut, TriangleAlert, WifiOff } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle } from "@/components/ui/alert-dialog";
 import { MoviePlayer } from "@/components/player/MoviePlayer";
@@ -21,15 +21,28 @@ import { usePlayerStore } from "@/store/playerStore";
 import { useIdentityStore } from "@/store/identityStore";
 import { useRoom } from "@/hooks/useRoom";
 import { usePlaybackSync } from "@/hooks/usePlaybackSync";
+import { emitSafe } from "@/services/socket";
 import { cn } from "@/lib/utils";
+
+/** Strip leading track numbers / dots and the file extension from an episode filename. */
+function cleanEpisodeName(filename: string): string {
+  // Remove extension
+  let name = filename.replace(/\.[^.]+$/, "");
+  // Remove leading numbers/dots/dashes/underscores (e.g. "01. ", "1 - ", "E01 ")
+  name = name.replace(/^[\d\s._-]+/, "").trim();
+  return name || filename.replace(/\.[^.]+$/, "");
+}
 
 export function WatchRoomView() {
   const { roomCode, connection, bytesIn, bytesOut, participants, needsFileReselect } = useRoomStore();
   const objectUrl = usePlayerStore((s) => s.objectUrl);
   const descriptor = usePlayerStore((s) => s.descriptor);
+  const playlist = usePlayerStore((s) => s.playlist);
+  const currentIndex = usePlayerStore((s) => s.currentIndex);
   const myUserId = useIdentityStore((s) => s.userId);
   const { leave, reannounceMovie } = useRoom();
   const [confirmLeave, setConfirmLeave] = useState(false);
+  const [episodeListOpen, setEpisodeListOpen] = useState(false);
 
   // Active engine loops for this screen (clock sync + drift correction).
   usePlaybackSync(true);
@@ -63,6 +76,11 @@ export function WatchRoomView() {
   }, []);
 
   const movieName = descriptor?.name ?? me?.movie?.name ?? "Your movie";
+
+  const handleEpisodeClick = (index: number) => {
+    usePlayerStore.getState().advanceToEpisode(index);
+    emitSafe("ADVANCE_EPISODE", { episodeIndex: index });
+  };
 
   return (
     <div className="relative z-10 mx-auto flex h-dvh w-full max-w-[1500px] flex-col px-3 pt-3 sm:px-5 sm:pb-5" style={{ paddingBottom: "max(0.75rem, env(safe-area-inset-bottom))" }}>
@@ -133,6 +151,49 @@ export function WatchRoomView() {
             verified instantly, then you&apos;ll jump back to the room&apos;s position.
           </p>
           <MovieFilePicker compact onVerified={(d) => void reannounceMovie(d)} />
+        </div>
+      )}
+
+      {/* Episode list (season mode) */}
+      {playlist.length > 1 && (
+        <div className="mb-3 rounded-xl border border-border/70 bg-card/50">
+          <button
+            type="button"
+            className="flex w-full items-center justify-between px-4 py-2.5 text-sm font-medium"
+            onClick={() => setEpisodeListOpen((o) => !o)}
+          >
+            <span>
+              Episodes · <span className="text-violet-400">Ep {currentIndex + 1}</span>
+              <span className="ml-1.5 text-xs text-muted-foreground">/ {playlist.length}</span>
+            </span>
+            {episodeListOpen ? (
+              <ChevronUp className="h-4 w-4 text-muted-foreground" />
+            ) : (
+              <ChevronDown className="h-4 w-4 text-muted-foreground" />
+            )}
+          </button>
+
+          {episodeListOpen && (
+            <ul className="max-h-44 overflow-y-auto border-t border-border/50 px-2 pb-2 pt-1">
+              {playlist.map((entry, i) => (
+                <li key={i}>
+                  <button
+                    type="button"
+                    onClick={() => handleEpisodeClick(i)}
+                    className={cn(
+                      "flex w-full items-center gap-2.5 rounded-lg px-3 py-2 text-xs transition-colors",
+                      i === currentIndex
+                        ? "bg-violet-500/15 text-violet-300"
+                        : "text-muted-foreground hover:bg-secondary/60 hover:text-foreground"
+                    )}
+                  >
+                    <span className="w-6 shrink-0 text-right font-mono text-[10px] opacity-60">{i + 1}</span>
+                    <span className="truncate">{cleanEpisodeName(entry.descriptor.name)}</span>
+                  </button>
+                </li>
+              ))}
+            </ul>
+          )}
         </div>
       )}
 

@@ -142,6 +142,9 @@ export function useSocket() {
           handleRoomLoss();
         }
       },
+      onEpisodeChanged: ({ episodeIndex }) => {
+        usePlayerStore.getState().advanceToEpisode(episodeIndex);
+      },
     });
 
     return () => {

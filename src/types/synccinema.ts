@@ -124,10 +124,28 @@ export interface RoomJoinPayload {
   userId: string;
   displayName: string;
   movie: MovieDescriptor | null;
+  playlistSize?: number;
 }
 
 export interface JoinAck {
   ok: boolean;
   snapshot?: RoomSnapshot;
   error?: RoomErrorPayload;
+}
+
+// Playlist / season types
+export interface PlaylistEntry {
+  file: File;
+  objectUrl: string;
+  descriptor: MovieDescriptor;
+}
+
+// Socket event extensions for episode navigation
+export interface AdvanceEpisodePayload {
+  episodeIndex: number;
+}
+
+export interface EpisodeChangedPayload {
+  episodeIndex: number;
+  byParticipantId: string;
 }
