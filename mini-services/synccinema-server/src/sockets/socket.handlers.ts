@@ -318,15 +318,30 @@ export function registerSocketHandlers(io: IO) {
       const room = requireRoom(socket, joinedRoomCode, joinedUserId);
       if (!room) return;
       const index = typeof payload?.episodeIndex === "number" ? payload.episodeIndex : -1;
+
+      // Idempotency: ignore if already on this index (prevents double-advance
+      // when both clients happen to emit ADVANCE_EPISODE for the same episode).
+      if (room.episodeIndex === index) return;
+
       if (!setEpisodeIndex(room, index)) {
         socket.emit("ROOM_ERROR", toRoomError("Episode index out of bounds", "INVALID_PAYLOAD"));
         return;
       }
       countIn(room, payload);
-      broadcastToRoom(io, room, "EPISODE_CHANGED", {
-        episodeIndex: index,
-        byParticipantId: joinedUserId!,
-      });
+
+      // Broadcast EPISODE_CHANGED only to the OTHER participants, not back to
+      // the sender. The sender already called advanceToEpisode() locally before
+      // emitting this event — echoing it back would cause a double-advance.
+      for (const p of room.participants.values()) {
+        if (p.userId !== joinedUserId && p.connected && p.socketId) {
+          const bytes = payloadBytes({ episodeIndex: index, byParticipantId: joinedUserId });
+          room.bytesOut += bytes;
+          io.to(p.socketId).emit("EPISODE_CHANGED", {
+            episodeIndex: index,
+            byParticipantId: joinedUserId!,
+          });
+        }
+      }
     });
 
     // ── Chat ────────────────────────────────────────────────────────────────

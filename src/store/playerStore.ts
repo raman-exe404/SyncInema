@@ -97,8 +97,14 @@ export const usePlayerStore = create<PlayerState>((set, get) => ({
   },
 
   advanceToEpisode: (index) => {
-    const { playlist } = get();
+    const { playlist, currentIndex } = get();
+    // Hard bounds guard — never go below 0 or past the last episode.
+    if (playlist.length === 0) return;
     if (index < 0 || index >= playlist.length) return;
+    // No-op if we're already on this episode (prevents double-advance when
+    // both the `ended` handler and an EPISODE_CHANGED event fire for the same
+    // index in the same tick).
+    if (index === currentIndex && get().objectUrl === playlist[index].objectUrl) return;
     const entry = playlist[index];
     set({
       currentIndex: index,

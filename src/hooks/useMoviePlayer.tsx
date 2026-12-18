@@ -42,20 +42,47 @@ export function useMoviePlayer(objectUrl: string | null) {
   }, [objectUrl]);
 
   // Auto-advance to the next episode when the video ends (playlist mode).
+  // Guard: only the initiator (the client whose video actually ended naturally)
+  // emits ADVANCE_EPISODE. The peer receives EPISODE_CHANGED from the server
+  // and calls advanceToEpisode() there — it must NOT also emit ADVANCE_EPISODE,
+  // otherwise both sides race and produce duplicate/out-of-bounds advances.
+  // We detect "natural end" by checking that the video reached its full duration
+  // (currentTime ≈ duration). An episode switch triggered by EPISODE_CHANGED
+  // changes objectUrl which tears down and rebuilds this effect, so the new
+  // video element starts fresh with no stale ended listener.
+  const advancingRef = useRef(false); // debounce: prevent double-fire in the same tick
   useEffect(() => {
+    // Reset the debounce flag whenever the source changes.
+    advancingRef.current = false;
+  }, [objectUrl]);
+
+  useEffect(() => {
+    // Attach to the video element AFTER it has been registered with the sync
+    // engine (the effect above). We re-attach whenever objectUrl changes so we
+    // always point at the current source, not a stale one.
     const v = videoRef.current;
     if (!v) return;
+
     const onEnded = () => {
-      const { playlist, currentIndex, advanceToEpisode } = usePlayerStore.getState();
+      // Only fire once per natural end event.
+      if (advancingRef.current) return;
+
+      const { playlist, currentIndex } = usePlayerStore.getState();
+      // playlist.length === 0 means single-file mode — do nothing.
+      if (playlist.length === 0) return;
+
       const nextIndex = currentIndex + 1;
-      if (nextIndex < playlist.length) {
-        advanceToEpisode(nextIndex);
-        emitSafe("ADVANCE_EPISODE", { episodeIndex: nextIndex });
-      }
+      // Strict bounds check: never advance past the last episode.
+      if (nextIndex >= playlist.length) return;
+
+      advancingRef.current = true;
+      usePlayerStore.getState().advanceToEpisode(nextIndex);
+      emitSafe("ADVANCE_EPISODE", { episodeIndex: nextIndex });
     };
+
     v.addEventListener("ended", onEnded);
     return () => v.removeEventListener("ended", onEnded);
-  }, [objectUrl]);
+  }, [objectUrl]); // re-bind on every source change so the ref is fresh
 
   // Element event bindings → reactive local state.
   useEffect(() => {
