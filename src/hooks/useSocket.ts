@@ -6,6 +6,10 @@
 // restores the previous session (spec §8 Disconnect Behaviour).
 
 import { useEffect, useRef } from "react";
+
+// Module-level voice signal handler (set by useVoiceChat)
+export let voiceSignalHandler: ((payload: { type: 'offer' | 'answer' | 'ice'; data: string; fromUserId: string }) => void) | null = null;
+export function setVoiceSignalHandler(fn: typeof voiceSignalHandler) { voiceSignalHandler = fn; }
 import { connect, joinRoom, emitSafe, getSocket } from "@/services/socket";
 import { currentIdentity } from "@/store/identityStore";
 import { useRoomStore } from "@/store/roomStore";
@@ -120,6 +124,7 @@ export function useSocket() {
         useChatStore.getState().addMessage(m, isMine, view === "watch");
       },
       onChatHistory: (messages) => useChatStore.getState().setHistory(messages),
+      onVoiceSignal: (payload) => voiceSignalHandler?.(payload),
 
       onUserConnected: ({ displayName, reconnected }) => {
         if (reconnected) toast.success(`${displayName} reconnected.`);
@@ -163,7 +168,6 @@ function rejoinCurrentRoom() {
       activeSession.joined = true;
       activeSession.displayName = displayName;
       useRoomStore.getState().applySnapshot(ack.snapshot);
-      useChatStore.getState().clear();
       if (ack.snapshot.playback) {
         playbackSync.adoptTimeline(ack.snapshot.playback);
         useRoomStore.getState().setNeedsFileReselect(!descriptor);

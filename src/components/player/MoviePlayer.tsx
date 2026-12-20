@@ -9,6 +9,7 @@ import { Maximize, Minimize, Pause, Play, RotateCcw, RotateCw, Volume2, VolumeX 
 import { Button } from "@/components/ui/button";
 import { Slider } from "@/components/ui/slider";
 import { SyncBadge } from "@/components/room/SyncBadge";
+import { FloatingChatPanel } from "@/components/chat/FloatingChatPanel";
 import { MovieVideoElement, useMoviePlayer } from "@/hooks/useMoviePlayer";
 import { useRoomStore } from "@/store/roomStore";
 import { playbackSync } from "@/hooks/usePlaybackSync";
@@ -203,6 +204,9 @@ export function MoviePlayer({
             {controls}
           </div>
         )}
+
+        {/* Floating chat panel in fullscreen */}
+        {state.fullscreen && <FloatingChatPanel />}
       </div>
 
       {/* Controls outside fullscreen */}

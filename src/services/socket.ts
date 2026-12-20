@@ -42,6 +42,7 @@ export interface SocketListeners {
   onRoomExpired?: (payload: { reason: string }) => void;
   onRoomError?: (payload: RoomErrorPayload) => void;
   onEpisodeChanged?: (payload: { episodeIndex: number; byParticipantId: string }) => void;
+  onVoiceSignal?: (payload: { type: 'offer' | 'answer' | 'ice'; data: string; fromUserId: string }) => void;
 }
 
 let socket: Socket | null = null;
@@ -133,6 +134,7 @@ export function connect(next: SocketListeners): Socket {
   s.on("EPISODE_CHANGED", (p: { episodeIndex: number; byParticipantId: string }) =>
     listeners.onEpisodeChanged?.(p)
   );
+  s.on("VOICE_SIGNAL", (p: { type: 'offer' | 'answer' | 'ice'; data: string; fromUserId: string }) => listeners.onVoiceSignal?.(p));
 
   return s;
 }
@@ -160,7 +162,7 @@ export function joinRoom(payload: RoomJoinPayload): Promise<JoinAck> {
   });
 }
 
-export function emitSafe<K extends "LEAVE_ROOM" | "PLAY_REQUEST" | "PAUSE_REQUEST" | "SEEK_REQUEST" | "USER_READY" | "SYNC_PING" | "STATE_REPORT" | "CHAT_MESSAGE" | "ADVANCE_EPISODE">(
+export function emitSafe<K extends "LEAVE_ROOM" | "PLAY_REQUEST" | "PAUSE_REQUEST" | "SEEK_REQUEST" | "USER_READY" | "SYNC_PING" | "STATE_REPORT" | "CHAT_MESSAGE" | "ADVANCE_EPISODE" | "VOICE_SIGNAL">(
   event: K,
   payload: unknown
 ) {

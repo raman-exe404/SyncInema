@@ -344,6 +344,18 @@ export function registerSocketHandlers(io: IO) {
       }
     });
 
+    // ── Voice signaling (WebRTC relay) ─────────────────────────────────────
+
+    socket.on('VOICE_SIGNAL', (payload) => {
+      const room = getRoomByCode(joinedRoomCode ?? '');
+      if (!room || !joinedUserId) return;
+      for (const p of room.participants.values()) {
+        if (p.userId !== joinedUserId && p.connected && p.socketId) {
+          io.to(p.socketId).emit('VOICE_SIGNAL', { ...payload, fromUserId: joinedUserId });
+        }
+      }
+    });
+
     // ── Chat ────────────────────────────────────────────────────────────────
 
     socket.on("CHAT_MESSAGE", async (payload) => {

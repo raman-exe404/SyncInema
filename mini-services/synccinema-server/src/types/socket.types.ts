@@ -178,6 +178,7 @@ export interface ServerToClientEvents {
   ROOM_EXPIRED: (payload: { reason: string }) => void;
   ROOM_ERROR: (payload: RoomErrorPayload) => void;
   EPISODE_CHANGED: (payload: { episodeIndex: number; byParticipantId: string }) => void;
+  VOICE_SIGNAL: (payload: { type: 'offer' | 'answer' | 'ice'; data: string; fromUserId: string }) => void;
 }
 
 export interface ClientToServerEvents {
@@ -191,4 +192,5 @@ export interface ClientToServerEvents {
   STATE_REPORT: (payload: StateReportPayload) => void;
   CHAT_MESSAGE: (payload: ChatMessagePayload) => void;
   ADVANCE_EPISODE: (payload: { episodeIndex: number }) => void;
+  VOICE_SIGNAL: (payload: { type: 'offer' | 'answer' | 'ice'; data: string }) => void;
 }

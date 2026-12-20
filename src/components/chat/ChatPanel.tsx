@@ -4,16 +4,19 @@
 // picker, timestamp-linked messages (jump-to-scene with room-wide seek
 // confirmation), unread badge and connection states.
 
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { AlertCircle, Link2, Loader2, Send } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle } from "@/components/ui/alert-dialog";
 import { QuickReactions, EmojiPicker } from "@/components/chat/EmojiPicker";
+import { MicButton } from "@/components/chat/MicButton";
 import { useChat } from "@/hooks/useChat";
+import { useVoiceChat } from "@/hooks/useVoiceChat";
 import { useChatStore } from "@/store/chatStore";
 import { useIdentityStore } from "@/store/identityStore";
 import { useRoomStore } from "@/store/roomStore";
+import { useVoiceStore } from "@/store/voiceStore";
 import { formatDuration, formatBytes } from "@/services/movieHash";
 
 
@@ -92,14 +95,19 @@ export function ChatPanel({ className }: { className?: string }) {
   const bytesIn = useRoomStore((s) => s.bytesIn);
   const bytesOut = useRoomStore((s) => s.bytesOut);
   const { sendText, sendReaction, jumpToTimestamp } = useChat();
+
+  // Voice chat — called once here to set up the WebRTC lifecycle
+  const { micMode, setMicMode } = useVoiceChat();
+  const isMicActive = useVoiceStore((s) => s.isMicActive);
+
   const listRef = useRef<HTMLDivElement>(null);
+  const lastMessageRef = useRef<HTMLDivElement>(null);
   const [seekTarget, setSeekTarget] = useState<number | null>(null);
   const [sending, setSending] = useState(false);
 
-  // Auto-scroll to the latest message.
-  useEffect(() => {
-    const el = listRef.current;
-    if (el) el.scrollTop = el.scrollHeight;
+  // Auto-scroll to the latest message after DOM paint so scrollHeight is never stale.
+  useLayoutEffect(() => {
+    lastMessageRef.current?.scrollIntoView({ behavior: 'smooth', block: 'end' });
   }, [messages.length]);
 
   useEffect(() => {
@@ -143,6 +151,7 @@ export function ChatPanel({ className }: { className?: string }) {
           <span className="text-[11px] text-muted-foreground sm:hidden" title="Application payload bytes — the movie never leaves your device">
             {formatBytes(bytesIn + bytesOut)} payload
           </span>
+          <MicButton micMode={micMode} isMicActive={isMicActive} onModeChange={setMicMode} />
           <span className="text-[11px] text-muted-foreground">
             {otherUserConnected ? "partner here" : "partner offline"}
           </span>
@@ -159,8 +168,10 @@ export function ChatPanel({ className }: { className?: string }) {
             </div>
           </div>
         )}
-        {messages.map((m) => (
-          <MessageBubble key={m.id} m={m} isMine={m.senderId === myUserId} onTimestampClick={setSeekTarget} />
+        {messages.map((m, i) => (
+          <div key={m.id} ref={i === messages.length - 1 ? lastMessageRef : undefined}>
+            <MessageBubble m={m} isMine={m.senderId === myUserId} onTimestampClick={setSeekTarget} />
+          </div>
         ))}
       </div>
 
