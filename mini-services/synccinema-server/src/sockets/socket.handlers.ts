@@ -304,10 +304,15 @@ export function registerSocketHandlers(io: IO) {
       p.lastSeenAt = Date.now();
       countIn(room, payload);
       recordStateReport(room, joinedUserId, payload.driftMs ?? null, payload.positionMs, payload.playbackRate);
-      // Relay to the other participant so the UI can show both positions.
-      for (const other of room.participants.values()) {
-        if (other.userId !== joinedUserId && other.connected && other.socketId) {
-          io.to(other.socketId).emit("STATE_UPDATE", { ...payload, userId: joinedUserId, serverTimeMs: Date.now() });
+
+      const now = Date.now();
+      // Throttle relay: only forward to peer if 2 s have passed since last relay.
+      if (!room.lastRelayMs || now - room.lastRelayMs >= 2000) {
+        room.lastRelayMs = now;
+        for (const other of room.participants.values()) {
+          if (other.userId !== joinedUserId && other.connected && other.socketId) {
+            io.to(other.socketId).emit("STATE_UPDATE", { ...payload, userId: joinedUserId, serverTimeMs: now });
+          }
         }
       }
     });

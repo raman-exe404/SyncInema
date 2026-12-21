@@ -54,6 +54,8 @@ export function updateSessionMovie(movie: MovieDescriptor | null) {
 
 let bindingInitialised = false;
 
+const lastAppliedPeer = { positionMs: -1, playing: false };
+
 export function useSocket() {
   const initialised = useRef(false);
 
@@ -110,13 +112,19 @@ export function useSocket() {
       onPauseAt: (p) => playbackSync.handlePauseAt(p),
       onSeekTo: (p) => playbackSync.handleSeekTo(p),
       onSyncStatus: (p) => room.setSyncStatus(p),
-      onPeerState: (p) =>
+      onPeerState: (p) => {
+        const posChanged = Math.abs(p.positionMs - lastAppliedPeer.positionMs) > 1000;
+        const playChanged = p.playing !== lastAppliedPeer.playing;
+        if (!posChanged && !playChanged) return;
+        lastAppliedPeer.positionMs = p.positionMs;
+        lastAppliedPeer.playing = p.playing;
         room.setPeerPosition({
           userId: p.userId,
           positionMs: p.positionMs,
           playing: p.playing,
           at: Date.now(),
-        }),
+        });
+      },
 
       onChatMessage: (m) => {
         const view = useViewStore.getState().view;

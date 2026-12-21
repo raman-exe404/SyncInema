@@ -4,7 +4,7 @@
 // picker, timestamp-linked messages (jump-to-scene with room-wide seek
 // confirmation), unread badge and connection states.
 
-import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { memo, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { AlertCircle, Link2, Loader2, Send } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -28,7 +28,7 @@ function formatWallTime(iso: string): string {
   return new Date(iso).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" });
 }
 
-function MessageBubble({ m, isMine, onTimestampClick }: {
+const MessageBubble = memo(function MessageBubble({ m, isMine, onTimestampClick }: {
   m: ChatMessageRecord;
   isMine: boolean;
   onTimestampClick: (ms: number) => void;
@@ -79,7 +79,7 @@ function MessageBubble({ m, isMine, onTimestampClick }: {
       </div>
     </div>
   );
-}
+}, (prev, next) => prev.m.id === next.m.id);
 
 // Isolated so bytesIn/bytesOut updates don't re-render the whole ChatPanel
 function BytesDisplay() {

@@ -287,6 +287,40 @@ export function useVoiceChat() {
     };
   }, [setMicActive]);
 
+  // Suspend/resume AudioContext based on tab visibility to free OS audio thread
+  useEffect(() => {
+    const onVisibility = () => {
+      const analyser = analyserRef.current;
+      if (!analyser) return;
+
+      if (document.hidden) {
+        analyser.ctx.suspend().catch(() => {});
+        if (speakingIntervalRef.current) {
+          clearInterval(speakingIntervalRef.current);
+          speakingIntervalRef.current = null;
+        }
+      } else {
+        analyser.ctx.resume().catch(() => {});
+        if (!speakingIntervalRef.current) {
+          const data = new Uint8Array(analyser.analyser.frequencyBinCount);
+          let lastSpeaking = false;
+          speakingIntervalRef.current = setInterval(() => {
+            analyser.analyser.getByteFrequencyData(data);
+            const avg = data.reduce((a, b) => a + b, 0) / data.length;
+            const speaking = avg > 10;
+            if (speaking !== lastSpeaking) {
+              lastSpeaking = speaking;
+              setSpeaking(speaking);
+            }
+          }, 300);
+        }
+      }
+    };
+
+    document.addEventListener('visibilitychange', onVisibility);
+    return () => document.removeEventListener('visibilitychange', onVisibility);
+  }, [setSpeaking]);
+
   // Full cleanup on unmount
   useEffect(() => {
     return () => {

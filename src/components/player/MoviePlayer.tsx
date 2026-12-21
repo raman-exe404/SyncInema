@@ -12,6 +12,7 @@ import { SyncBadge } from "@/components/room/SyncBadge";
 import { FloatingChatPanel } from "@/components/chat/FloatingChatPanel";
 import { MovieVideoElement, useMoviePlayer } from "@/hooks/useMoviePlayer";
 import { useRoomStore } from "@/store/roomStore";
+import { useShallow } from "zustand/shallow";
 import { playbackSync } from "@/hooks/usePlaybackSync";
 import { formatDuration } from "@/services/movieHash";
 import { cn } from "@/lib/utils";
@@ -53,7 +54,9 @@ export function MoviePlayer({
     toggleFullscreen,
   } = useMoviePlayer(objectUrl);
   const syncState = useRoomStore((s) => s.syncState);
-  const peerPosition = useRoomStore((s) => s.peerPosition);
+  const peerPosition = useRoomStore(
+    useShallow((s) => s.peerPosition)
+  );
   const [scrubbing, setScrubbing] = useState(false);
   const [scrubValue, setScrubValue] = useState(0);
 
@@ -213,7 +216,7 @@ export function MoviePlayer({
 
         {/* Fullscreen controls overlay — visible on hover or tap */}
         {state.fullscreen && (
-          <div className="absolute bottom-0 left-0 right-0 translate-y-2 opacity-0 transition-all duration-200 group-hover:translate-y-0 group-hover:opacity-100 bg-gradient-to-t from-black/90 via-black/60 to-transparent px-3 pb-3 pt-8">
+          <div className="absolute bottom-0 left-0 right-0 translate-y-2 opacity-0 transition-[opacity,transform] duration-200 group-hover:translate-y-0 group-hover:opacity-100 bg-gradient-to-t from-black/90 via-black/60 to-transparent px-3 pb-3 pt-8">
             {controls}
           </div>
         )}

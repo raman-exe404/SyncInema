@@ -259,7 +259,7 @@ export function MovieFilePicker({
               type="button"
               onClick={() => inputRef.current?.click()}
               disabled={busy}
-              className={`group flex w-full flex-col items-center justify-center gap-3 rounded-2xl border-2 border-dashed border-violet-500/25 bg-violet-500/[0.04] text-center transition-all hover:border-violet-500/50 hover:bg-violet-500/[0.09] ${
+              className={`group flex w-full flex-col items-center justify-center gap-3 rounded-2xl border-2 border-dashed border-violet-500/25 bg-violet-500/[0.04] text-center transition-[border-color,background-color] hover:border-violet-500/50 hover:bg-violet-500/[0.09] ${
                 compact ? "p-6" : "p-10"
               } ${busy ? "cursor-wait opacity-80" : "cursor-pointer"}`}
             >
@@ -356,7 +356,7 @@ export function MovieFilePicker({
               type="button"
               onClick={() => folderInputRef.current?.click()}
               disabled={busy}
-              className={`group flex w-full flex-col items-center justify-center gap-3 rounded-2xl border-2 border-dashed border-violet-500/25 bg-violet-500/[0.04] text-center transition-all hover:border-violet-500/50 hover:bg-violet-500/[0.09] ${
+              className={`group flex w-full flex-col items-center justify-center gap-3 rounded-2xl border-2 border-dashed border-violet-500/25 bg-violet-500/[0.04] text-center transition-[border-color,background-color] hover:border-violet-500/50 hover:bg-violet-500/[0.09] ${
                 compact ? "p-6" : "p-10"
               } ${busy ? "cursor-wait opacity-80" : "cursor-pointer"}`}
             >

@@ -25,7 +25,7 @@ import type {
 
 const DRIFT_FINE_MS = 100; // below: perfect, no action
 const DRIFT_HARD_MS = 500; // above: controlled seek
-const DRIFT_LOOP_MS = 3_000;
+const DRIFT_LOOP_MS = 5_000;
 const CLOCK_SYNC_INTERVAL_MS = 60_000;
 const CLOCK_SAMPLES = 6;
 const CLOCK_SAMPLE_SPACING_MS = 150;
@@ -274,7 +274,7 @@ class PlaybackSyncEngine {
       // Still send a lightweight presence report so the room indicator stays honest,
       // but only every other tick to halve the socket traffic while paused.
       this._pausedTickCount = (this._pausedTickCount ?? 0) + 1;
-      if (this._pausedTickCount % 2 === 0 && v && v.readyState >= 2) {
+      if (this._pausedTickCount % 4 === 0 && v && v.readyState >= 2) {
         emitSafe("STATE_REPORT", {
           positionMs: Math.round(v.currentTime * 1000),
           playing: false,
@@ -352,9 +352,21 @@ export function usePlaybackSync(active: boolean) {
     playbackSync.startClockSync();
     const clockInterval = setInterval(() => playbackSync.startClockSync(), CLOCK_SYNC_INTERVAL_MS);
     playbackSync.startLoops();
+
+    const onVisibility = () => {
+      if (document.hidden) {
+        playbackSync.stopLoops();
+      } else {
+        playbackSync.startLoops();
+        playbackSync.startClockSync();
+      }
+    };
+    document.addEventListener("visibilitychange", onVisibility);
+
     return () => {
       clearInterval(clockInterval);
       playbackSync.stopLoops();
+      document.removeEventListener("visibilitychange", onVisibility);
     };
   }, [active]);
 }

@@ -28,6 +28,8 @@ export interface ServerRoom {
   bytesOut: number;
   episodeIndex: number;
   playlistSize: number;
+  /** Timestamp of the last STATE_REPORT relay, used to throttle relay frequency. */
+  lastRelayMs?: number;
 }
 
 export const MAX_PARTICIPANTS = 2;

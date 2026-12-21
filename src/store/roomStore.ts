@@ -85,7 +85,18 @@ export const useRoomStore = create<RoomState>((set) => ({
   setConnection: (connection) => set({ connection }),
   setSyncStatus: ({ timeline, syncState, bytesIn, bytesOut, otherUserConnected }) =>
     set({ timeline, syncState, bytesIn, bytesOut, otherUserConnected, lastSyncStatusAt: Date.now() }),
-  setPeerPosition: (p) => set({ peerPosition: p }),
+  setPeerPosition: (p) =>
+    set((state) => {
+      const prev = state.peerPosition;
+      if (
+        prev &&
+        prev.playing === p.playing &&
+        Math.abs(prev.positionMs - p.positionMs) <= 1000
+      ) {
+        return state;
+      }
+      return { peerPosition: p };
+    }),
   setLastError: (code, message) => set({ lastError: { code, message, at: Date.now() } }),
   setNeedsFileReselect: (needsFileReselect) => set({ needsFileReselect }),
   reset: () => set({ ...initial }),

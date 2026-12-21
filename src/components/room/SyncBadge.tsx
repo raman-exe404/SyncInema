@@ -4,6 +4,7 @@
 // server information — "Synced" only appears when the server confirms both
 // clients reported positions within tolerance.
 
+import React from "react";
 import {
   Activity,
   CheckCircle2,
@@ -26,7 +27,7 @@ const CONFIG: Record<SyncIndicatorState, { label: string; className: string; ico
   IDLE: { label: "Paused", className: "bg-secondary/70 text-muted-foreground border-border", icon: Waves },
 };
 
-export function SyncBadge({ state, className }: { state: SyncIndicatorState; className?: string }) {
+export const SyncBadge = React.memo(function SyncBadge({ state, className }: { state: SyncIndicatorState; className?: string }) {
   const cfg = CONFIG[state];
   const Icon = cfg.icon;
   const spin = state === "SYNCING" || state === "RECONNECTING";
@@ -44,4 +45,4 @@ export function SyncBadge({ state, className }: { state: SyncIndicatorState; cla
       {cfg.label}
     </span>
   );
-}
+});

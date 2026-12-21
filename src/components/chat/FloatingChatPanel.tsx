@@ -1,6 +1,6 @@
 'use client';
 
-import { useRef, useLayoutEffect, useState } from 'react';
+import { memo, useRef, useLayoutEffect, useState } from 'react';
 import { Send, ChevronDown, ChevronUp, MessageSquare } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
@@ -10,10 +10,45 @@ import { useVoiceStore } from '@/store/voiceStore';
 import { useChat } from '@/hooks/useChat';
 import { useIdentityStore } from '@/store/identityStore';
 import { cn } from '@/lib/utils';
+import type { ChatMessageRecord } from '@/types/synccinema';
 
 function formatWallTime(iso: string): string {
   return new Date(iso).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
 }
+
+const FloatingMessageRow = memo(function FloatingMessageRow({
+  m,
+  isMine,
+  isLast,
+  lastMsgRef,
+}: {
+  m: ChatMessageRecord;
+  isMine: boolean;
+  isLast: boolean;
+  lastMsgRef: React.RefObject<HTMLDivElement | null>;
+}) {
+  if (m.messageType === 'SYSTEM') {
+    return (
+      <div ref={isLast ? lastMsgRef : undefined} className="text-center">
+        <span className="text-[10px] text-white/40">{m.messageText}</span>
+      </div>
+    );
+  }
+  return (
+    <div ref={isLast ? lastMsgRef : undefined} className={cn('flex flex-col gap-0.5', isMine ? 'items-end' : 'items-start')}>
+      <div className="flex items-baseline gap-1.5 px-0.5">
+        <span className="text-[10px] font-medium text-violet-300/80">{isMine ? 'You' : m.senderName}</span>
+        <span className="text-[9px] text-white/30">{formatWallTime(m.createdAt)}</span>
+      </div>
+      <div className={cn(
+        'max-w-[90%] rounded-xl px-2.5 py-1 text-[11px] leading-relaxed line-clamp-2',
+        isMine ? 'bg-violet-600/70 text-white' : 'bg-white/10 text-white/90'
+      )}>
+        {m.messageText}
+      </div>
+    </div>
+  );
+}, (prev, next) => prev.m.id === next.m.id && prev.isLast === next.isLast);
 
 export function FloatingChatPanel() {
   const messages = useChatStore((s) => s.messages);
@@ -76,26 +111,14 @@ export function FloatingChatPanel() {
               {lastEight.map((m, i) => {
                 const isMine = m.senderId === myUserId;
                 const isLast = i === lastEight.length - 1;
-                if (m.messageType === 'SYSTEM') {
-                  return (
-                    <div key={m.id} ref={isLast ? lastMsgRef : undefined} className="text-center">
-                      <span className="text-[10px] text-white/40">{m.messageText}</span>
-                    </div>
-                  );
-                }
                 return (
-                  <div key={m.id} ref={isLast ? lastMsgRef : undefined} className={cn('flex flex-col gap-0.5', isMine ? 'items-end' : 'items-start')}>
-                    <div className="flex items-baseline gap-1.5 px-0.5">
-                      <span className="text-[10px] font-medium text-violet-300/80">{isMine ? 'You' : m.senderName}</span>
-                      <span className="text-[9px] text-white/30">{formatWallTime(m.createdAt)}</span>
-                    </div>
-                    <div className={cn(
-                      'max-w-[90%] rounded-xl px-2.5 py-1 text-[11px] leading-relaxed line-clamp-2',
-                      isMine ? 'bg-violet-600/70 text-white' : 'bg-white/10 text-white/90'
-                    )}>
-                      {m.messageText}
-                    </div>
-                  </div>
+                  <FloatingMessageRow
+                    key={m.id}
+                    m={m}
+                    isMine={isMine}
+                    isLast={isLast}
+                    lastMsgRef={lastMsgRef}
+                  />
                 );
               })}
             </div>

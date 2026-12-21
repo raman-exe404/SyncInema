@@ -25,6 +25,7 @@ export function useMoviePlayer(objectUrl: string | null) {
   const videoRef = useRef<HTMLVideoElement | null>(null);
   const containerRef = useRef<HTMLDivElement | null>(null);
   const unmutedRef = useRef(false);
+  const lastReportedTimeRef = useRef<number>(0);
   const [state, setState] = useState<LocalPlayerState>({
     playing: false,
     currentTimeMs: 0,
@@ -89,22 +90,36 @@ export function useMoviePlayer(objectUrl: string | null) {
     const v = videoRef.current;
     if (!v) return;
 
-    const sync = () =>
+    const sync = () => {
+      const rawMs = Math.round(v.currentTime * 1000);
+      const timeDelta = Math.abs(rawMs - lastReportedTimeRef.current);
+      lastReportedTimeRef.current = rawMs;
       setState((s) => ({
         ...s,
         playing: !v.paused && !v.ended,
-        currentTimeMs: Math.round(v.currentTime * 1000),
+        currentTimeMs: timeDelta > 500 ? rawMs : s.currentTimeMs,
+        durationMs: Number.isFinite(v.duration) && v.duration > 0 ? Math.round(v.duration * 1000) : s.durationMs,
+        volume: v.volume,
+        muted: v.muted,
+        buffering: v.readyState < 3 && !v.paused,
+      }));
+    };
+
+    const syncNoTime = () =>
+      setState((s) => ({
+        ...s,
+        playing: !v.paused && !v.ended,
         durationMs: Number.isFinite(v.duration) && v.duration > 0 ? Math.round(v.duration * 1000) : s.durationMs,
         volume: v.volume,
         muted: v.muted,
         buffering: v.readyState < 3 && !v.paused,
       }));
 
-    const events = [
+    const timeEvents = ["timeupdate"] as const;
+    const otherEvents = [
       "play",
       "pause",
       "ended",
-      "timeupdate",
       "durationchange",
       "loadedmetadata",
       "canplay",
@@ -115,13 +130,15 @@ export function useMoviePlayer(objectUrl: string | null) {
       "seeking",
       "ratechange",
     ] as const;
-    events.forEach((e) => v.addEventListener(e, sync));
+    timeEvents.forEach((e) => v.addEventListener(e, sync));
+    otherEvents.forEach((e) => v.addEventListener(e, syncNoTime));
 
     const onFsChange = () => setState((s) => ({ ...s, fullscreen: !!document.fullscreenElement }));
     document.addEventListener("fullscreenchange", onFsChange);
     sync();
     return () => {
-      events.forEach((e) => v.removeEventListener(e, sync));
+      timeEvents.forEach((e) => v.removeEventListener(e, sync));
+      otherEvents.forEach((e) => v.removeEventListener(e, syncNoTime));
       document.removeEventListener("fullscreenchange", onFsChange);
     };
   }, [objectUrl]);
