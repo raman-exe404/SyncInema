@@ -30,6 +30,8 @@ export interface ServerRoom {
   playlistSize: number;
   /** Timestamp of the last STATE_REPORT relay, used to throttle relay frequency. */
   lastRelayMs?: number;
+  /** Playing value from the last relayed STATE_REPORT, used to bypass the throttle on play-state changes. */
+  lastRelayPlaying?: boolean;
 }
 
 export const MAX_PARTICIPANTS = 2;

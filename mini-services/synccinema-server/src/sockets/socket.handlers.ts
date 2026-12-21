@@ -306,9 +306,12 @@ export function registerSocketHandlers(io: IO) {
       recordStateReport(room, joinedUserId, payload.driftMs ?? null, payload.positionMs, payload.playbackRate);
 
       const now = Date.now();
-      // Throttle relay: only forward to peer if 2 s have passed since last relay.
-      if (!room.lastRelayMs || now - room.lastRelayMs >= 2000) {
+      // Throttle relay: only forward to peer if 2 s have passed since last relay,
+      // but always relay immediately when the playing state changes.
+      const playingChanged = payload.playing !== (room.lastRelayPlaying ?? !payload.playing);
+      if (playingChanged || !room.lastRelayMs || now - room.lastRelayMs >= 2000) {
         room.lastRelayMs = now;
+        room.lastRelayPlaying = payload.playing;
         for (const other of room.participants.values()) {
           if (other.userId !== joinedUserId && other.connected && other.socketId) {
             io.to(other.socketId).emit("STATE_UPDATE", { ...payload, userId: joinedUserId, serverTimeMs: now });

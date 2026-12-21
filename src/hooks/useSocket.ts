@@ -192,6 +192,8 @@ function rejoinCurrentRoom() {
 }
 
 export function handleRoomLoss() {
+  lastAppliedPeer.positionMs = -1;
+  lastAppliedPeer.playing = false;
   clearSession();
   useRoomStore.getState().reset();
   useChatStore.getState().clear();

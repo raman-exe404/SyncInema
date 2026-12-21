@@ -12,7 +12,6 @@ import { SyncBadge } from "@/components/room/SyncBadge";
 import { FloatingChatPanel } from "@/components/chat/FloatingChatPanel";
 import { MovieVideoElement, useMoviePlayer } from "@/hooks/useMoviePlayer";
 import { useRoomStore } from "@/store/roomStore";
-import { useShallow } from "zustand/shallow";
 import { playbackSync } from "@/hooks/usePlaybackSync";
 import { formatDuration } from "@/services/movieHash";
 import { cn } from "@/lib/utils";
@@ -54,9 +53,7 @@ export function MoviePlayer({
     toggleFullscreen,
   } = useMoviePlayer(objectUrl);
   const syncState = useRoomStore((s) => s.syncState);
-  const peerPosition = useRoomStore(
-    useShallow((s) => s.peerPosition)
-  );
+  const peerPosition = useRoomStore((s) => s.peerPosition);
   const [scrubbing, setScrubbing] = useState(false);
   const [scrubValue, setScrubValue] = useState(0);
 

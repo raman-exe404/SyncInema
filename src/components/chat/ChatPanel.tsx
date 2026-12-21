@@ -79,7 +79,7 @@ const MessageBubble = memo(function MessageBubble({ m, isMine, onTimestampClick 
       </div>
     </div>
   );
-}, (prev, next) => prev.m.id === next.m.id);
+}, (prev, next) => prev.m.id === next.m.id && prev.isMine === next.isMine);
 
 // Isolated so bytesIn/bytesOut updates don't re-render the whole ChatPanel
 function BytesDisplay() {

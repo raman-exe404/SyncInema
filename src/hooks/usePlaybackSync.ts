@@ -255,6 +255,7 @@ class PlaybackSyncEngine {
   // ── Drift correction + position reporting ────────────────────────────────
 
   startLoops() {
+    this._pausedTickCount = 0;
     if (this.driftTimer) return;
     this.driftTimer = setInterval(() => this.tick(), DRIFT_LOOP_MS);
   }
