@@ -48,7 +48,7 @@ const FloatingMessageRow = memo(function FloatingMessageRow({
       </div>
     </div>
   );
-}, (prev, next) => prev.m.id === next.m.id && prev.isLast === next.isLast);
+}, (prev, next) => prev.m.id === next.m.id && prev.isLast === next.isLast && prev.isMine === next.isMine);
 
 export function FloatingChatPanel() {
   const messages = useChatStore((s) => s.messages);

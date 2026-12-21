@@ -308,7 +308,7 @@ export function registerSocketHandlers(io: IO) {
       const now = Date.now();
       // Throttle relay: only forward to peer if 2 s have passed since last relay,
       // but always relay immediately when the playing state changes.
-      const playingChanged = payload.playing !== (room.lastRelayPlaying ?? !payload.playing);
+      const playingChanged = room.lastRelayPlaying === undefined || payload.playing !== room.lastRelayPlaying;
       if (playingChanged || !room.lastRelayMs || now - room.lastRelayMs >= 2000) {
         room.lastRelayMs = now;
         room.lastRelayPlaying = payload.playing;
