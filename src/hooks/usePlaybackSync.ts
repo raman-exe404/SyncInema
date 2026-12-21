@@ -263,6 +263,7 @@ class PlaybackSyncEngine {
   stopLoops() {
     if (this.driftTimer) clearInterval(this.driftTimer);
     this.driftTimer = null;
+    this._pausedTickCount = 0;
     this.clearSchedule();
   }
 

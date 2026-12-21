@@ -114,6 +114,10 @@ export function registerSocketHandlers(io: IO) {
       participant.socketId = socket.id;
       participant.connected = true;
       participant.lastSeenAt = Date.now();
+      // Reset relay throttle so the reconnecting client's first position
+      // update is never suppressed by a stale lastRelayMs/lastRelayPlaying.
+      room.lastRelayMs = undefined;
+      room.lastRelayPlaying = undefined;
       touchExpiry(room);
 
       const snapshot = buildSnapshot(room);

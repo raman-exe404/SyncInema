@@ -25,7 +25,9 @@ export function useMoviePlayer(objectUrl: string | null) {
   const videoRef = useRef<HTMLVideoElement | null>(null);
   const containerRef = useRef<HTMLDivElement | null>(null);
   const unmutedRef = useRef(false);
-  const lastReportedTimeRef = useRef<number>(0);
+  // Tracks the last time value passed to the timeupdate handler (not necessarily the last
+  // value written to state — the write is throttled). Name reflects this: "evaluated", not "reported".
+  const lastEvaluatedTimeRef = useRef<number>(0);
   const [state, setState] = useState<LocalPlayerState>({
     playing: false,
     currentTimeMs: 0,
@@ -92,8 +94,8 @@ export function useMoviePlayer(objectUrl: string | null) {
 
     const sync = () => {
       const rawMs = Math.round(v.currentTime * 1000);
-      const timeDelta = Math.abs(rawMs - lastReportedTimeRef.current);
-      lastReportedTimeRef.current = rawMs;
+      const timeDelta = Math.abs(rawMs - lastEvaluatedTimeRef.current);
+      lastEvaluatedTimeRef.current = rawMs;
       setState((s) => ({
         ...s,
         playing: !v.paused && !v.ended,

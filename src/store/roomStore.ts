@@ -91,7 +91,10 @@ export const useRoomStore = create<RoomState>((set) => ({
       if (
         prev &&
         prev.playing === p.playing &&
-        Math.abs(prev.positionMs - p.positionMs) <= 1000
+        Math.abs(prev.positionMs - p.positionMs) <= 1000 &&
+        // If the update arrived within 2 s of the previous one it may be a
+        // mid-playback seek to a nearby position — let it through.
+        p.at - prev.at >= 2000
       ) {
         return state;
       }

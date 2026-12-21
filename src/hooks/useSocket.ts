@@ -54,6 +54,10 @@ export function updateSessionMovie(movie: MovieDescriptor | null) {
 
 let bindingInitialised = false;
 
+// Module-level tracker for the last peer position written to the store.
+// Avoids redundant setPeerPosition calls when position and playing are stable.
+const lastAppliedPeer = { positionMs: -1, playing: false };
+
 export function useSocket() {
   const initialised = useRef(false);
 
@@ -111,6 +115,11 @@ export function useSocket() {
       onSeekTo: (p) => playbackSync.handleSeekTo(p),
       onSyncStatus: (p) => room.setSyncStatus(p),
       onPeerState: (p) => {
+        const posChanged = Math.abs(p.positionMs - lastAppliedPeer.positionMs) > 1000;
+        const playChanged = p.playing !== lastAppliedPeer.playing;
+        if (!posChanged && !playChanged) return; // skip no-op update
+        lastAppliedPeer.positionMs = p.positionMs;
+        lastAppliedPeer.playing = p.playing;
         room.setPeerPosition({
           userId: p.userId,
           positionMs: p.positionMs,
