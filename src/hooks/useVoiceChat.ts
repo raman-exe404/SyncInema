@@ -9,6 +9,9 @@ import type { MicMode } from '@/store/voiceStore';
 const STUN_SERVERS = [
   { urls: 'stun:stun.l.google.com:19302' },
   { urls: 'stun:stun1.l.google.com:19302' },
+  { urls: 'stun:stun2.l.google.com:19302' },
+  { urls: 'stun:stun3.l.google.com:19302' },
+  { urls: 'stun:stun.cloudflare.com:3478' },
 ];
 
 export function useVoiceChat() {
@@ -21,9 +24,13 @@ export function useVoiceChat() {
   const micModeRef = useRef<MicMode>(micMode);
   micModeRef.current = micMode;
 
+  // ICE candidates that arrived before remoteDescription was set get queued here.
+  const iceCandidateQueue = useRef<RTCIceCandidateInit[]>([]);
+
   const getOrCreatePc = useCallback(() => {
     if (pcRef.current && pcRef.current.signalingState !== 'closed') return pcRef.current;
     const pc = new RTCPeerConnection({ iceServers: STUN_SERVERS });
+    iceCandidateQueue.current = [];
     pcRef.current = pc;
 
     pc.onicecandidate = (evt) => {
@@ -118,6 +125,11 @@ export function useVoiceChat() {
         if (payload.type === 'offer') {
           const offer = JSON.parse(payload.data) as RTCSessionDescriptionInit;
           await pc.setRemoteDescription(new RTCSessionDescription(offer));
+          // Drain any ICE candidates that arrived before the offer was processed
+          while (iceCandidateQueue.current.length > 0) {
+            const queued = iceCandidateQueue.current.shift()!;
+            await pc.addIceCandidate(new RTCIceCandidate(queued)).catch(() => {});
+          }
           const answer = await pc.createAnswer();
           await pc.setLocalDescription(answer);
           emitSafe('VOICE_SIGNAL', { type: 'answer', data: JSON.stringify(answer) });
@@ -125,11 +137,24 @@ export function useVoiceChat() {
           const answer = JSON.parse(payload.data) as RTCSessionDescriptionInit;
           if (pc.signalingState === 'have-local-offer') {
             await pc.setRemoteDescription(new RTCSessionDescription(answer));
+            // Drain queued ICE candidates now that remote description is set
+            while (iceCandidateQueue.current.length > 0) {
+              const queued = iceCandidateQueue.current.shift()!;
+              await pc.addIceCandidate(new RTCIceCandidate(queued)).catch(() => {});
+            }
           }
         } else if (payload.type === 'ice') {
           const candidate = JSON.parse(payload.data) as RTCIceCandidateInit;
           if (pc.remoteDescription) {
             await pc.addIceCandidate(new RTCIceCandidate(candidate));
+            // Drain any queued candidates now that remote description is set
+            while (iceCandidateQueue.current.length > 0) {
+              const queued = iceCandidateQueue.current.shift()!;
+              await pc.addIceCandidate(new RTCIceCandidate(queued)).catch(() => {});
+            }
+          } else {
+            // Queue it — remote description not set yet (common on Mac/slower connections)
+            iceCandidateQueue.current.push(candidate);
           }
         }
       } catch {
