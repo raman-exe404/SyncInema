@@ -81,6 +81,17 @@ function MessageBubble({ m, isMine, onTimestampClick }: {
   );
 }
 
+// Isolated so bytesIn/bytesOut updates don't re-render the whole ChatPanel
+function BytesDisplay() {
+  const bytesIn = useRoomStore((s) => s.bytesIn);
+  const bytesOut = useRoomStore((s) => s.bytesOut);
+  return (
+    <span className="text-[11px] text-muted-foreground sm:hidden" title="Application payload bytes — the movie never leaves your device">
+      {formatBytes(bytesIn + bytesOut)} payload
+    </span>
+  );
+}
+
 export function ChatPanel({ className }: { className?: string }) {
   const { messages, unread, draft, addDraft, markRead } = {
     messages: useChatStore((s) => s.messages),
@@ -92,8 +103,6 @@ export function ChatPanel({ className }: { className?: string }) {
   const myUserId = useIdentityStore((s) => s.userId);
   const otherUserConnected = useRoomStore((s) => s.otherUserConnected);
   const lastError = useRoomStore((s) => s.lastError);
-  const bytesIn = useRoomStore((s) => s.bytesIn);
-  const bytesOut = useRoomStore((s) => s.bytesOut);
   const { sendText, sendReaction, jumpToTimestamp } = useChat();
 
   // Voice chat — called once here to set up the WebRTC lifecycle
@@ -148,9 +157,7 @@ export function ChatPanel({ className }: { className?: string }) {
           )}
         </h2>
         <div className="flex items-center gap-2.5">
-          <span className="text-[11px] text-muted-foreground sm:hidden" title="Application payload bytes — the movie never leaves your device">
-            {formatBytes(bytesIn + bytesOut)} payload
-          </span>
+          <BytesDisplay />
           <MicButton micMode={micMode} isMicActive={isMicActive} onModeChange={setMicMode} />
           <span className="text-[11px] text-muted-foreground">
             {otherUserConnected ? "partner here" : "partner offline"}

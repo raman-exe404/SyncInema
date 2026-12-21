@@ -18,6 +18,21 @@ import { cn } from "@/lib/utils";
 
 const SEEK_STEP_MS = 10_000;
 
+// Isolated time display — updates 4×/sec via timeupdate but only re-renders itself
+function TimeDisplay({ progressMs, durationMs, scrubbing, scrubValue }: {
+  progressMs: number;
+  durationMs: number;
+  scrubbing: boolean;
+  scrubValue: number;
+}) {
+  const display = scrubbing ? scrubValue : progressMs;
+  return (
+    <span className="ml-1 font-mono text-xs text-muted-foreground" aria-live="off">
+      {formatDuration(display)} <span className="text-border">/</span> {formatDuration(durationMs)}
+    </span>
+  );
+}
+
 export function MoviePlayer({
   objectUrl,
   movieName,
@@ -112,9 +127,7 @@ export function MoviePlayer({
           <RotateCw className="h-4 w-4" />
         </Button>
 
-        <span className="ml-1 font-mono text-xs text-muted-foreground" aria-live="off">
-          {formatDuration(progressMs)} <span className="text-border">/</span> {formatDuration(durationMs)}
-        </span>
+        <TimeDisplay progressMs={progressMs} durationMs={durationMs} scrubbing={scrubbing} scrubValue={scrubValue} />
 
         <div className="ml-auto flex items-center gap-1.5">
           <div className="flex items-center gap-2">

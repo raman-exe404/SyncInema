@@ -22,8 +22,9 @@ export const env = {
   sync: {
     startBufferMs: 2500,
     seekBufferMs: 900,
-    /** periodic authoritative status broadcast */
-    statusBroadcastMs: 3000,
+    /** periodic authoritative status broadcast — 10 s is sufficient;
+     *  3 s caused unnecessary React re-renders on both clients */
+    statusBroadcastMs: 10000,
     /** aggregate sync-quality thresholds (spec §8) */
     syncedToleranceMs: 100,
     correctingThresholdMs: 500,

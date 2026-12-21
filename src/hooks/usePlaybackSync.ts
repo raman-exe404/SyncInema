@@ -48,6 +48,7 @@ class PlaybackSyncEngine {
   private driftTimer: ReturnType<typeof setInterval> | null = null;
   private correcting = false;
   private hardSeeking = false;
+  private _pausedTickCount = 0;
   onLocalStateChange: (() => void) | null = null;
 
   setVideo(el: HTMLVideoElement | null) {
@@ -267,8 +268,25 @@ class PlaybackSyncEngine {
   private tick() {
     const v = this.video;
     const t = this.timeline;
+
+    // Skip expensive work entirely when paused and in sync — biggest CPU saver.
+    if (!t || (!t.playing && !this.correcting)) {
+      // Still send a lightweight presence report so the room indicator stays honest,
+      // but only every other tick to halve the socket traffic while paused.
+      this._pausedTickCount = (this._pausedTickCount ?? 0) + 1;
+      if (this._pausedTickCount % 2 === 0 && v && v.readyState >= 2) {
+        emitSafe("STATE_REPORT", {
+          positionMs: Math.round(v.currentTime * 1000),
+          playing: false,
+          playbackRate: 1,
+          driftMs: null,
+        });
+      }
+      return;
+    }
+    this._pausedTickCount = 0;
+
     if (!v || v.readyState < 2 || v.seeking) {
-      // Still report presence so the room indicator stays truthful.
       return;
     }
 

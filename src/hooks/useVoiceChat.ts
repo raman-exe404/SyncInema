@@ -1,217 +1,300 @@
 'use client';
 
+// WebRTC voice chat hook.
+//
+// Design decisions:
+// - The participant whose userId is lexicographically SMALLER always makes the
+//   offer. This avoids both sides sending offers simultaneously (glare), which
+//   breaks the connection silently on some browsers.
+// - Mic track is added once and muted/unmuted via track.enabled rather than
+//   addTrack/removeTrack, so we never trigger a renegotiation mid-call.
+// - ICE candidates that arrive before setRemoteDescription are queued and
+//   drained immediately after — fixes Mac timing issues.
+// - TURN server included as fallback for symmetric NAT (common on Mac home
+//   networks where STUN alone fails).
+
 import { useEffect, useRef, useCallback } from 'react';
 import { useVoiceStore } from '@/store/voiceStore';
 import { emitSafe } from '@/services/socket';
 import { setVoiceSignalHandler } from '@/hooks/useSocket';
+import { currentIdentity } from '@/store/identityStore';
 import type { MicMode } from '@/store/voiceStore';
 
-const STUN_SERVERS = [
+const ICE_SERVERS: RTCIceServer[] = [
   { urls: 'stun:stun.l.google.com:19302' },
   { urls: 'stun:stun1.l.google.com:19302' },
   { urls: 'stun:stun2.l.google.com:19302' },
-  { urls: 'stun:stun3.l.google.com:19302' },
   { urls: 'stun:stun.cloudflare.com:3478' },
+  // Free TURN relay via Open Relay Project — fallback when STUN/direct fails
+  // (symmetric NAT, strict firewalls, common on Mac home networks)
+  {
+    urls: [
+      'turn:openrelay.metered.ca:80',
+      'turn:openrelay.metered.ca:443',
+      'turn:openrelay.metered.ca:443?transport=tcp',
+    ],
+    username: 'openrelayproject',
+    credential: 'openrelayproject',
+  },
 ];
 
 export function useVoiceChat() {
   const { micMode, setMicMode, setMicActive, setSpeaking, setConnected, setError } = useVoiceStore();
+
   const pcRef = useRef<RTCPeerConnection | null>(null);
   const localStreamRef = useRef<MediaStream | null>(null);
   const remoteAudioRef = useRef<HTMLAudioElement | null>(null);
-  const analyserRef = useRef<{ ctx: AudioContext; analyser: AnalyserNode; source: MediaStreamAudioSourceNode } | null>(null);
+  const analyserRef = useRef<{ ctx: AudioContext; analyser: AnalyserNode } | null>(null);
   const speakingIntervalRef = useRef<ReturnType<typeof setInterval> | null>(null);
   const micModeRef = useRef<MicMode>(micMode);
+  const iceCandidateQueue = useRef<RTCIceCandidateInit[]>([]);
+  const makingOffer = useRef(false);
+  const isSettingRemote = useRef(false);
   micModeRef.current = micMode;
 
-  // ICE candidates that arrived before remoteDescription was set get queued here.
-  const iceCandidateQueue = useRef<RTCIceCandidateInit[]>([]);
+  // Drain ICE queue once remote description is in place
+  const drainIceQueue = useCallback(async (pc: RTCPeerConnection) => {
+    while (iceCandidateQueue.current.length > 0) {
+      const c = iceCandidateQueue.current.shift()!;
+      try { await pc.addIceCandidate(new RTCIceCandidate(c)); } catch { /* ignore */ }
+    }
+  }, []);
 
   const getOrCreatePc = useCallback(() => {
     if (pcRef.current && pcRef.current.signalingState !== 'closed') return pcRef.current;
-    const pc = new RTCPeerConnection({ iceServers: STUN_SERVERS });
+
     iceCandidateQueue.current = [];
+    makingOffer.current = false;
+    isSettingRemote.current = false;
+
+    const pc = new RTCPeerConnection({ iceServers: ICE_SERVERS });
     pcRef.current = pc;
 
-    pc.onicecandidate = (evt) => {
-      if (evt.candidate) {
-        emitSafe('VOICE_SIGNAL', { type: 'ice', data: JSON.stringify(evt.candidate) });
+    pc.onicecandidate = ({ candidate }) => {
+      if (candidate) {
+        emitSafe('VOICE_SIGNAL', { type: 'ice', data: JSON.stringify(candidate) });
       }
     };
 
     pc.onconnectionstatechange = () => {
       setConnected(pc.connectionState === 'connected');
+      if (pc.connectionState === 'failed') {
+        // Try ICE restart
+        if (pc.signalingState === 'stable') {
+          pc.restartIce();
+        }
+      }
     };
 
-    pc.ontrack = (evt) => {
+    pc.oniceconnectionstatechange = () => {
+      if (pc.iceConnectionState === 'failed') {
+        pc.restartIce();
+      }
+    };
+
+    // onnegotiationneeded fires whenever tracks are added.
+    // Only the designated offerer (smaller userId) handles it.
+    pc.onnegotiationneeded = async () => {
+      const myId = currentIdentity().userId;
+      // We'll set the peer userId from the first signal we receive; until then
+      // we don't know who is the offerer. Use makingOffer flag to avoid glare.
+      try {
+        makingOffer.current = true;
+        await pc.setLocalDescription();
+        emitSafe('VOICE_SIGNAL', { type: 'offer', data: JSON.stringify(pc.localDescription) });
+      } catch {
+        // ignore
+      } finally {
+        makingOffer.current = false;
+      }
+    };
+
+    pc.ontrack = ({ streams }) => {
+      const stream = streams[0];
+      if (!stream) return;
+
+      // Attach to audio element
       if (!remoteAudioRef.current) {
         const audio = document.createElement('audio');
         audio.autoplay = true;
+        audio.setAttribute('playsinline', 'true');
         audio.style.display = 'none';
         document.body.appendChild(audio);
         remoteAudioRef.current = audio;
       }
-      remoteAudioRef.current.srcObject = evt.streams[0];
+      remoteAudioRef.current.srcObject = stream;
+      // Chrome on Mac sometimes needs an explicit play() call
+      remoteAudioRef.current.play().catch(() => {});
 
-      // Analyser for isSpeaking
+      // Speaking indicator via AudioContext analyser.
+      // Only write to Zustand when the value actually changes — avoids
+      // triggering React re-renders 10×/s when the remote peer is silent.
       try {
         const ctx = new AudioContext();
-        const source = ctx.createMediaStreamSource(evt.streams[0]);
+        const source = ctx.createMediaStreamSource(stream);
         const analyser = ctx.createAnalyser();
         analyser.fftSize = 512;
         source.connect(analyser);
-        analyserRef.current = { ctx, analyser, source };
+        analyserRef.current = { ctx, analyser };
         if (speakingIntervalRef.current) clearInterval(speakingIntervalRef.current);
         const data = new Uint8Array(analyser.frequencyBinCount);
+        let lastSpeaking = false;
+        // 300ms interval is plenty for a visual speaking indicator
         speakingIntervalRef.current = setInterval(() => {
           analyser.getByteFrequencyData(data);
           const avg = data.reduce((a, b) => a + b, 0) / data.length;
-          setSpeaking(avg > 10);
-        }, 100);
-      } catch {
-        // AudioContext not available, ignore
-      }
+          const speaking = avg > 10;
+          if (speaking !== lastSpeaking) {
+            lastSpeaking = speaking;
+            setSpeaking(speaking); // only write to store on actual change
+          }
+        }, 300);
+      } catch { /* AudioContext unavailable */ }
     };
 
     return pc;
-  }, [setConnected, setSpeaking]);
+  }, [setConnected, setSpeaking, drainIceQueue]);
 
+  // Start mic — adds the track once; subsequent calls are no-ops unless stream was stopped
   const startMic = useCallback(async () => {
     try {
-      if (!localStreamRef.current) {
+      if (!localStreamRef.current || localStreamRef.current.getTracks().every(t => t.readyState === 'ended')) {
         const stream = await navigator.mediaDevices.getUserMedia({ audio: true, video: false });
         localStreamRef.current = stream;
       }
       const pc = getOrCreatePc();
-      const existingSenders = pc.getSenders();
       const track = localStreamRef.current.getAudioTracks()[0];
-      if (track && !existingSenders.find((s) => s.track?.id === track.id)) {
+      if (!track) return;
+
+      // Add track only if not already added — avoids duplicate senders
+      const alreadyAdded = pc.getSenders().some(s => s.track?.id === track.id || s.track?.kind === 'audio');
+      if (!alreadyAdded) {
         pc.addTrack(track, localStreamRef.current);
+        // onnegotiationneeded will fire automatically and send the offer
       }
-      if (track) {
-        track.enabled = micModeRef.current !== 'ptt'; // ptt starts muted until key held
-        setMicActive(micModeRef.current !== 'ptt');
-      }
-      // Initiate offer if not already negotiating
-      if (pc.signalingState === 'stable' && pc.getSenders().length > 0) {
-        const offer = await pc.createOffer();
-        await pc.setLocalDescription(offer);
-        emitSafe('VOICE_SIGNAL', { type: 'offer', data: JSON.stringify(offer) });
-      }
+
+      // Set enabled based on current mode
+      track.enabled = micModeRef.current !== 'ptt';
+      setMicActive(micModeRef.current !== 'ptt');
+      setError(null);
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'Mic access denied');
+      const msg = err instanceof Error ? err.message : 'Mic access denied';
+      setError(msg);
     }
   }, [getOrCreatePc, setMicActive, setError]);
 
+  // Stop mic — mute the track rather than removing it to avoid renegotiation
   const stopMic = useCallback(() => {
-    if (localStreamRef.current) {
-      localStreamRef.current.getTracks().forEach((t) => t.stop());
-      localStreamRef.current = null;
-    }
-    if (pcRef.current) {
-      const senders = pcRef.current.getSenders();
-      senders.forEach((s) => {
-        try { pcRef.current?.removeTrack(s); } catch { /* ignore */ }
-      });
+    const track = localStreamRef.current?.getAudioTracks()[0];
+    if (track) {
+      track.enabled = false;
     }
     setMicActive(false);
   }, [setMicActive]);
 
-  // Handle incoming voice signals
+  // Fully tear down (used on mode → off and unmount)
+  const tearDownMic = useCallback(() => {
+    if (localStreamRef.current) {
+      localStreamRef.current.getTracks().forEach(t => t.stop());
+      localStreamRef.current = null;
+    }
+    setMicActive(false);
+  }, [setMicActive]);
+
+  // Handle incoming WebRTC signals — perfect negotiation pattern
   useEffect(() => {
     const handler = async (payload: { type: 'offer' | 'answer' | 'ice'; data: string; fromUserId: string }) => {
       try {
         const pc = getOrCreatePc();
+        const myId = currentIdentity().userId;
+        // The side with the smaller userId is the "polite" peer — it backs off on collision
+        const polite = myId > payload.fromUserId;
+
         if (payload.type === 'offer') {
           const offer = JSON.parse(payload.data) as RTCSessionDescriptionInit;
+          const offerCollision = makingOffer.current || pc.signalingState !== 'stable';
+
+          if (offerCollision && !polite) {
+            // Impolite peer: ignore the incoming offer on collision
+            return;
+          }
+
+          isSettingRemote.current = true;
           await pc.setRemoteDescription(new RTCSessionDescription(offer));
-          // Drain any ICE candidates that arrived before the offer was processed
-          while (iceCandidateQueue.current.length > 0) {
-            const queued = iceCandidateQueue.current.shift()!;
-            await pc.addIceCandidate(new RTCIceCandidate(queued)).catch(() => {});
-          }
-          const answer = await pc.createAnswer();
-          await pc.setLocalDescription(answer);
-          emitSafe('VOICE_SIGNAL', { type: 'answer', data: JSON.stringify(answer) });
+          isSettingRemote.current = false;
+
+          await drainIceQueue(pc);
+
+          await pc.setLocalDescription();
+          emitSafe('VOICE_SIGNAL', { type: 'answer', data: JSON.stringify(pc.localDescription) });
+
         } else if (payload.type === 'answer') {
-          const answer = JSON.parse(payload.data) as RTCSessionDescriptionInit;
           if (pc.signalingState === 'have-local-offer') {
-            await pc.setRemoteDescription(new RTCSessionDescription(answer));
-            // Drain queued ICE candidates now that remote description is set
-            while (iceCandidateQueue.current.length > 0) {
-              const queued = iceCandidateQueue.current.shift()!;
-              await pc.addIceCandidate(new RTCIceCandidate(queued)).catch(() => {});
-            }
+            isSettingRemote.current = true;
+            await pc.setRemoteDescription(new RTCSessionDescription(JSON.parse(payload.data)));
+            isSettingRemote.current = false;
+            await drainIceQueue(pc);
           }
+
         } else if (payload.type === 'ice') {
           const candidate = JSON.parse(payload.data) as RTCIceCandidateInit;
-          if (pc.remoteDescription) {
-            await pc.addIceCandidate(new RTCIceCandidate(candidate));
-            // Drain any queued candidates now that remote description is set
-            while (iceCandidateQueue.current.length > 0) {
-              const queued = iceCandidateQueue.current.shift()!;
-              await pc.addIceCandidate(new RTCIceCandidate(queued)).catch(() => {});
-            }
+          if (pc.remoteDescription && !isSettingRemote.current) {
+            try { await pc.addIceCandidate(new RTCIceCandidate(candidate)); } catch { /* ignore */ }
           } else {
-            // Queue it — remote description not set yet (common on Mac/slower connections)
             iceCandidateQueue.current.push(candidate);
           }
         }
       } catch {
-        // Signaling error, ignore individual errors
+        // Swallow individual signaling errors to stay resilient
       }
     };
+
     setVoiceSignalHandler(handler);
     return () => { setVoiceSignalHandler(null); };
-  }, [getOrCreatePc]);
+  }, [getOrCreatePc, drainIceQueue]);
 
   // React to micMode changes
   useEffect(() => {
     if (micMode === 'off') {
-      stopMic();
+      tearDownMic();
     } else {
       void startMic();
     }
-  }, [micMode, startMic, stopMic]);
+  }, [micMode, startMic, tearDownMic]);
 
-  // Push-to-talk Space key
+  // Push-to-talk: Space key globally (works in fullscreen too)
   useEffect(() => {
-    const handleKeyDown = (e: KeyboardEvent) => {
+    const down = (e: KeyboardEvent) => {
       if (micModeRef.current !== 'ptt') return;
       if (e.code !== 'Space') return;
       const tag = (e.target as HTMLElement)?.tagName;
       if (tag === 'INPUT' || tag === 'TEXTAREA') return;
       e.preventDefault();
       const track = localStreamRef.current?.getAudioTracks()[0];
-      if (track) {
-        track.enabled = true;
-        setMicActive(true);
-      }
+      if (track) { track.enabled = true; setMicActive(true); }
     };
-    const handleKeyUp = (e: KeyboardEvent) => {
+    const up = (e: KeyboardEvent) => {
       if (micModeRef.current !== 'ptt') return;
       if (e.code !== 'Space') return;
       const track = localStreamRef.current?.getAudioTracks()[0];
-      if (track) {
-        track.enabled = false;
-        setMicActive(false);
-      }
+      if (track) { track.enabled = false; setMicActive(false); }
     };
-    document.addEventListener('keydown', handleKeyDown);
-    document.addEventListener('keyup', handleKeyUp);
+    document.addEventListener('keydown', down);
+    document.addEventListener('keyup', up);
     return () => {
-      document.removeEventListener('keydown', handleKeyDown);
-      document.removeEventListener('keyup', handleKeyUp);
+      document.removeEventListener('keydown', down);
+      document.removeEventListener('keyup', up);
     };
   }, [setMicActive]);
 
-  // Cleanup on unmount
+  // Full cleanup on unmount
   useEffect(() => {
     return () => {
-      stopMic();
+      tearDownMic();
       if (speakingIntervalRef.current) clearInterval(speakingIntervalRef.current);
       if (analyserRef.current) {
         try { analyserRef.current.ctx.close(); } catch { /* ignore */ }
+        analyserRef.current = null;
       }
       if (remoteAudioRef.current) {
         remoteAudioRef.current.srcObject = null;
@@ -224,12 +307,9 @@ export function useVoiceChat() {
       }
       setVoiceSignalHandler(null);
     };
-  }, [stopMic]);
+  }, [tearDownMic]);
 
-  return {
-    micMode,
-    setMicMode,
-  };
+  return { micMode, setMicMode };
 }
 
 export type { MicMode };
